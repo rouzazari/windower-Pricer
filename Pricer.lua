@@ -7,8 +7,15 @@ _addon.command     = 'pricer'
 local texts   = require('texts')
 local res     = require('resources')
 local packets = require('packets')
+local config  = require('config')
 
 local prices = require('data/prices')
+
+local defaults = {
+    pos_x = 10,
+    pos_y = 100,
+}
+local settings = config.load(defaults)
 
 local overlay = texts.new({
     text = {
@@ -16,8 +23,8 @@ local overlay = texts.new({
         size   = 11,
     },
     pos = {
-        x = 10,
-        y = 100,
+        x = settings.pos_x,
+        y = settings.pos_y,
     },
     flags = {
         draggable = true,
@@ -48,7 +55,6 @@ local function flush_prices()
     fh:write('-- Format: [item_id] = npc_sell_price\n')
     fh:write('-- Updated automatically when live prices differ (Option D)\n')
     fh:write('return {\n')
-    -- Sort by ID for stable output
     local ids = {}
     for id in pairs(prices) do ids[#ids + 1] = id end
     table.sort(ids)
@@ -169,6 +175,9 @@ windower.register_event('addon command', function(cmd, ...)
         local y = tonumber(args[2])
         if x and y then
             overlay:pos(x, y)
+            settings.pos_x = x
+            settings.pos_y = y
+            config.save(settings)
         else
             windower.add_to_chat(207, '[Pricer] Usage: //pricer pos <x> <y>')
         end
@@ -179,20 +188,28 @@ windower.register_event('addon command', function(cmd, ...)
             windower.add_to_chat(207, '[Pricer] No inventory data.')
             return
         end
+        local target_name = args[1] and args[1]:lower()
         for slot = 0, 80 do
             local item = inv.inventory[slot]
             if item and item.id and item.id > 0 then
                 local entry = res.items[item.id]
-                windower.add_to_chat(207, string.format('[Pricer] slot %d id=%d', slot, item.id))
-                windower.add_to_chat(207, '[Pricer] inv fields: ' .. table.concat(
-                    (function() local k={} for f in pairs(item) do k[#k+1]=f end return k end)(), ', '))
-                if entry then
-                    windower.add_to_chat(207, '[Pricer] res.items fields: ' .. table.concat(
-                        (function() local k={} for f in pairs(entry) do k[#k+1]=f end return k end)(), ', '))
-                else
-                    windower.add_to_chat(207, '[Pricer] res.items entry: nil')
+                local name = entry and entry.name or ('ID:' .. item.id)
+                if not target_name or name:lower():find(target_name, 1, true) then
+                    windower.add_to_chat(207, string.format('[Pricer] "%s" slot=%d id=%d', name, slot, item.id))
+                    if entry then
+                        local parts = {}
+                        for k, v in pairs(entry) do
+                            parts[#parts + 1] = string.format('%s=%s', tostring(k), tostring(v))
+                        end
+                        table.sort(parts)
+                        for _, p in ipairs(parts) do
+                            windower.add_to_chat(207, '  ' .. p)
+                        end
+                    else
+                        windower.add_to_chat(207, '  res.items entry: nil')
+                    end
+                    break
                 end
-                break
             end
         end
 
