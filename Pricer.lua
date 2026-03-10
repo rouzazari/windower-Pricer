@@ -65,27 +65,42 @@ local function flush_prices()
     fh:close()
 end
 
+local function npc_sellable(item_id)
+    local entry = res.items[item_id]
+    return entry and entry.flags and not entry.flags['No NPC Sale']
+end
+
 local function refresh_display()
     local inv = windower.ffxi.get_items()
     if not inv then return end
 
     local lines = { '[Pricer]\n' }
 
-    local entries = {}
+    -- Aggregate stacks of the same item
+    local totals = {}
     for slot = 0, 80 do
         local item = inv.inventory[slot]
-        local price = item and item.id and prices[item.id]
-        if item and item.id and item.id > 0 and price and price > 0 then
-            local name = res.items[item.id] and res.items[item.id].name or ('ID:' .. item.id)
-            local count_str = item.count and item.count > 1 and (' x' .. item.count) or ''
-            entries[#entries + 1] = { name = name, display = string.format('%-22s %dg\n', name .. count_str, price) }
+        if item and item.id and item.id > 0 and npc_sellable(item.id) then
+            local id = item.id
+            if not totals[id] then
+                totals[id] = { count = 0, name = res.items[id] and res.items[id].name or ('ID:' .. id) }
+            end
+            totals[id].count = totals[id].count + (item.count or 1)
         end
+    end
+
+    local entries = {}
+    for id, data in pairs(totals) do
+        local count_str = data.count > 1 and (' x' .. data.count) or ''
+        local price = prices[id]
+        local price_str = price and (price .. 'g') or 'N/A'
+        entries[#entries + 1] = { name = data.name, display = string.format('%-22s %s\n', data.name .. count_str, price_str) }
     end
     table.sort(entries, function(a, b) return a.name:lower() < b.name:lower() end)
     for _, e in ipairs(entries) do lines[#lines + 1] = e.display end
 
     if #lines == 1 then
-        lines[#lines + 1] = '(inventory empty)'
+        lines[#lines + 1] = '(no sellable items)'
     end
 
     overlay:text(table.concat(lines))
@@ -131,6 +146,7 @@ windower.register_event('incoming chunk', function(id, data)
     if not item or not item.id or item.id == 0 then return end
 
     local item_id = item.id
+    if not npc_sellable(item_id) then return end
     if prices[item_id] ~= price then
         local old = prices[item_id]
         prices[item_id] = price
