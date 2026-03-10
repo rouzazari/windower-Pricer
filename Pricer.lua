@@ -5,6 +5,7 @@ _addon.description = 'Shows NPC sell prices for inventory items'
 _addon.command     = 'pricer'
 
 local texts = require('texts')
+local res   = require('resources')
 
 local overlay = texts.new({
     text = {
@@ -30,7 +31,6 @@ local overlay = texts.new({
 })
 
 overlay:color(255, 220, 100)
-overlay:bgcolor(0, 0, 0, 210)
 
 local visible = true
 
@@ -43,11 +43,10 @@ local function refresh_display()
     -- inventory is 0-indexed, slots 0-80
     for slot = 0, 80 do
         local item = inv.inventory[slot]
-        if item and item.id and item.id > 0 then
-            local price_str = (item.price and item.price > 0) and (item.price .. 'g') or 'N/A'
+        if item and item.id and item.id > 0 and item.price and item.price > 0 then
+            local name = res.items[item.id] and res.items[item.id].name or ('ID:' .. item.id)
             local count_str = item.count and item.count > 1 and (' x' .. item.count) or ''
-            local name = item.name or ('ID:' .. item.id)
-            lines[#lines + 1] = string.format('%-22s %s\n', name .. count_str, price_str)
+            lines[#lines + 1] = string.format('%-22s %dg\n', name .. count_str, item.price)
         end
     end
 
